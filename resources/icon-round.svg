@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d3b33"/>
+      <stop offset="0.55" stop-color="#0b2f2a"/>
+      <stop offset="1" stop-color="#082420"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0.2" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#f7f1e2"/>
+      <stop offset="1" stop-color="#e8dcc2"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12a184"/>
+      <stop offset="1" stop-color="#0a6f5b"/>
+    </linearGradient>
+    <clipPath id="dropClip">
+      <path d="M512 214 C 604 372 736 470 736 574 A 224 224 0 1 1 288 574 C 288 470 420 372 512 214 Z"/>
+    </clipPath>
+  </defs>
+  <circle cx="512" cy="512" r="512" fill="url(#bg)"/>
+  <circle cx="512" cy="546" r="382" fill="none" stroke="#12a184" stroke-opacity="0.30" stroke-width="10"/>
+  <path d="M512 214 C 604 372 736 470 736 574 A 224 224 0 1 1 288 574 C 288 470 420 372 512 214 Z" fill="url(#drop)" transform="translate(512,512) scale(0.86) translate(-512,-506)"/>
+  <g transform="translate(512,512) scale(0.86) translate(-512,-506)">
+    <g clip-path="url(#dropClip)" fill="none" stroke="url(#hair)" stroke-linecap="round">
+      <path d="M408 690 C 408 596 372 540 396 470 C 414 416 452 386 470 330" stroke-width="34"/>
+      <path d="M512 726 C 512 624 470 566 500 486 C 522 426 566 392 578 330" stroke-width="38"/>
+      <path d="M616 690 C 616 596 652 540 628 470 C 610 416 572 386 554 330" stroke-width="34"/>
+    </g>
+  </g>
+</svg>

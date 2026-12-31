@@ -140,7 +140,7 @@ jobs:
 
   ios:
     needs: apk
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - name: 检出代码

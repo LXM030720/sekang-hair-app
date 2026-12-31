@@ -1,0 +1,24 @@
+{
+  "name": "sekang-hair-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "硒康 · 硒与人体健康智能助手（Android 独立 App 壳工程）",
+  "type": "module",
+  "scripts": {
+    "app:pull": "node scripts/fetch-app.mjs",
+    "assets": "node scripts/make-assets.mjs",
+    "android:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/speech-recognition": "7.0.1",
+    "@capacitor-community/text-to-speech": "6.1.0",
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/share": "7.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11",
+    "sharp": "0.35.6"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+www/
+android/
+dist/
+signing/*.jks.bak
+resources/_shot/
+package-lock.json
+*.log
+.DS_Store

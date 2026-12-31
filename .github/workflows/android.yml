@@ -1,0 +1,135 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP_VERSION: "1.0.0"
+  PUBLISH_URL: "https://4mt2ys8tsdhfd.doubao.link/app/app_17mhjs2vyss"
+  SEKANG_KEYSTORE: ${{ github.workspace }}/signing/sekang.jks
+  SEKANG_STORE_PASS: sekang2026
+  SEKANG_KEY_ALIAS: sekang
+  SEKANG_KEY_PASS: sekang2026
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: 安装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 拉取应用网页
+        run: node scripts/fetch-app.mjs
+
+      - name: 生成 Android 工程
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: 准备签名证书
+        run: |
+          set -e
+          mkdir -p signing
+          if [ ! -f "$SEKANG_KEYSTORE" ]; then
+            keytool -genkeypair -v \
+              -keystore "$SEKANG_KEYSTORE" \
+              -alias "$SEKANG_KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10950 \
+              -storepass "$SEKANG_STORE_PASS" -keypass "$SEKANG_KEY_PASS" \
+              -dname "CN=Sekang, OU=App, O=Sekang, L=Suzhou, ST=Jiangsu, C=CN"
+            if [ -z "$(git status --porcelain signing/sekang.jks)" ]; then
+              echo "证书已存在"
+            else
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add signing/sekang.jks
+              git commit -m "chore: 保存 Android 签名证书 [skip ci]"
+              git push
+            fi
+          fi
+          keytool -list -keystore "$SEKANG_KEYSTORE" -storepass "$SEKANG_STORE_PASS" | head -20
+
+      - name: 生成图标与启动图
+        run: node scripts/make-assets.mjs
+
+      - name: 打补丁（权限 / 签名 / 版本）
+        run: python3 scripts/patch-android.py
+
+      - name: 同步网页资源
+        run: |
+          echo "sdk.dir=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" > android/local.properties
+          npx cap sync android
+
+      - name: 补装 SDK 组件（缺失时）
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+
+      - name: 构建 Release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: 归档产物
+        run: |
+          set -e
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/sekang-${APP_VERSION}.apk"
+          ls -lh dist
+          if [ ! -s "dist/sekang-${APP_VERSION}.apk" ]; then
+            echo "APK 未生成"
+            exit 1
+          fi
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: sekang-apk-${{ env.APP_VERSION }}
+          path: dist/*.apk
+          retention-days: 30
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: 硒康 v${{ env.APP_VERSION }}
+          files: dist/*.apk
+          body: |
+            ## 硒康 · 硒与人体健康智能助手 v${{ env.APP_VERSION }}
+
+            安卓独立 App，联网可用，内置发硒（头发硒）判读、129 条循证知识库检索、语音提问与朗读。
+
+            ### 安装
+            1. 在手机上下载下方 `sekang-${{ env.APP_VERSION }}.apk`
+            2. 点击安装，若提示「未知来源」，选择允许来自此来源的应用
+            3. 首次打开授予「麦克风」权限以使用语音提问
+
+            ### 使用说明
+            - 大模型对话：进入「设置」填入自己的 API Key（豆包方舟 / DeepSeek / OpenRouter 任一），或直接使用免 Key 体验通道（有频率限制）
+            - 发硒判读报告：在「发硒判读」页输入检测值，可生成结构化报告并分享为文本
+            - 本应用为健康科普与检测解读工具，不替代医生诊断

@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_ios:
+        description: "同时构建 iOS 未签名 IPA（需要 macOS runner 可用）"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -139,6 +144,9 @@ jobs:
             - 健康科普与检测解读工具，不替代医生诊断
 
   ios:
+    # GitHub 免费 macOS runner 在本账号下会被立即取消（macos-14 / macos-latest 均如此），
+    # 因此改为手动触发：Actions 页面 Run workflow 时勾选 build_ios。
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios }}
     needs: apk
     runs-on: macos-latest
     timeout-minutes: 60

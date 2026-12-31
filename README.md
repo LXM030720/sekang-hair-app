@@ -28,12 +28,14 @@ resources/icon-foreground.svg    自适应图标前景层
 
 推到 `main` 即自动构建；也可在 Actions 页手动 `Run workflow`。两条流水线：
 
-| job | runner | 产物 |
-| --- | --- | --- |
-| `apk` | ubuntu-latest | `sekang-<版本>.apk`（已签名，可直接安装） |
-| `ios` | macos-14 | `sekang-ios-<版本>-unsigned.ipa`（未签名，需自行签名后安装） |
+| job | runner | 触发 | 产物 |
+| --- | --- | --- | --- |
+| `apk` | ubuntu-latest | 每次 push / 手动 | `sekang-<版本>.apk`（已签名，可直接安装） |
+| `ios` | macos-latest | 仅手动（勾选 `build_ios`） | `sekang-ios-<版本>-unsigned.ipa`（未签名，需自行签名后安装） |
 
 两个产物都挂在同一个 GitHub Release（tag `v<版本号>`）下。`ios` job 依赖 `apk` job，避免同时创建 release 冲突。
+
+> **为什么 iOS job 要手动触发**：本账号下的 GitHub 免费 macOS runner 会在排队阶段被立即取消（`macos-14` 与 `macos-latest` 都试过，job 状态为 `cancelled`、0 个步骤、没有分配到 runner），这不是 workflow 写错，而是 macOS 运行器不可用。等账号的 runner 权限恢复后，在 Actions 页 `Run workflow` 勾选 `build_ios` 即可出 IPA。
 
 ## 安卓签名
 
@@ -48,6 +50,22 @@ iOS 不允许下载安装包直接安装，IPA 必须有有效签名。本仓库
 - **免费 Apple ID 侧载**：电脑装 Sideloadly / AltStore，把 IPA 拖进去用 Apple ID 签名装机；证书 7 天过期需重签。
 - **付费开发者账号**：在 CI 里注入 `Apple Distribution` 证书与 provisioning profile 后可产出可安装 IPA，或接 `fastlane pilot` 上 TestFlight。
 - **零成本替代**：Safari 打开网页版 → 分享 → 添加到主屏幕。页面对 iOS 做了完整适配（`viewport-fit=cover`、16px 字号防聚焦放大、`100dvh` 布局、添加到主屏幕引导、导出走系统分享、语音首次触摸解锁自动播放策略），体验接近原生。
+
+**在任何一台 Mac 上本地出 IPA**（不需要开发者账号，`CODE_SIGNING_ALLOWED=NO`）：
+
+```bash
+npm install && node scripts/fetch-app.mjs
+npx cap add ios && node scripts/make-ios-assets.mjs
+APP_VERSION=1.0.1 python3 scripts/patch-ios.py
+npx cap sync ios
+cd ios/App && xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+  -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+zip -qry sekang-ios-1.0.1-unsigned.ipa Payload
+```
+
+也可以把这套步骤搬到 Codemagic / Bitrise 等提供免费 macOS 时长的 CI 上跑。
 
 `patch-ios.py` 写入的关键键：`NSMicrophoneUsageDescription`、`NSSpeechRecognitionUsageDescription`（缺这两个，真机上语音识别会静默失败）、`UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`（导出的报告能在「文件」App 里看到）、`ITSAppUsesNonExemptEncryption=false`（免每次上传的出口合规问询）、`CFBundleShortVersionString` / `CFBundleVersion`（由 `APP_VERSION` 推导，`1.0.1 -> 10001`）。
 

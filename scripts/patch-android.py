@@ -97,6 +97,20 @@ def patch_gradle():
     else:
         print(f"[patch] versionName -> {version}")
 
+    # versionCode = major*10000 + minor*100 + patch，保证逐版递增可覆盖安装
+    try:
+        parts = [int(x) for x in re.split(r"[.\-+]", version)[:3]]
+        while len(parts) < 3:
+            parts.append(0)
+        code = parts[0] * 10000 + parts[1] * 100 + parts[2]
+    except Exception:
+        code = 1
+    g, c = re.subn(r"versionCode\s+\d+", f"versionCode {code}", g, count=1)
+    if c:
+        print(f"[patch] versionCode -> {code}")
+    else:
+        print("[patch] 警告：未找到 versionCode")
+
     GRADLE.write_text(g, encoding="utf-8")
 
 

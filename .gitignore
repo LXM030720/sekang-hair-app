@@ -1,9 +1,11 @@
 node_modules/
 www/
 android/
+ios/
 dist/
+dist-ios/
 signing/*.jks.bak
 resources/_shot/
-package-lock.json
 *.log
 .DS_Store
+package-lock.json

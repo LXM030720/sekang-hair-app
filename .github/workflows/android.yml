@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & iOS IPA
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.0.0"
+  APP_VERSION: "1.0.1"
   PUBLISH_URL: "https://4mt2ys8tsdhfd.doubao.link/app/app_17mhjs2vyss"
   SEKANG_KEYSTORE: ${{ github.workspace }}/signing/sekang.jks
   SEKANG_STORE_PASS: sekang2026
@@ -95,18 +95,15 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: 归档产物
+      - name: 归档 APK
         run: |
           set -e
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/sekang-${APP_VERSION}.apk"
           ls -lh dist
-          if [ ! -s "dist/sekang-${APP_VERSION}.apk" ]; then
-            echo "APK 未生成"
-            exit 1
-          fi
+          test -s "dist/sekang-${APP_VERSION}.apk"
 
-      - name: 上传构建产物
+      - name: 上传 APK
         uses: actions/upload-artifact@v4
         with:
           name: sekang-apk-${{ env.APP_VERSION }}
@@ -122,14 +119,114 @@ jobs:
           body: |
             ## 硒康 · 硒与人体健康智能助手 v${{ env.APP_VERSION }}
 
-            安卓独立 App，联网可用，内置发硒（头发硒）判读、129 条循证知识库检索、语音提问与朗读。
+            内置发硒（头发硒）专业判读、129 条循证知识库、语音提问与朗读。
 
-            ### 安装
-            1. 在手机上下载下方 `sekang-${{ env.APP_VERSION }}.apk`
-            2. 点击安装，若提示「未知来源」，选择允许来自此来源的应用
-            3. 首次打开授予「麦克风」权限以使用语音提问
+            ### 安卓（推荐，直接装）
+            下载 `sekang-${{ env.APP_VERSION }}.apk` → 点击安装 → 允许「未知来源」→ 首次进语音页授予麦克风。
 
-            ### 使用说明
-            - 大模型对话：进入「设置」填入自己的 API Key（豆包方舟 / DeepSeek / OpenRouter 任一），或直接使用免 Key 体验通道（有频率限制）
-            - 发硒判读报告：在「发硒判读」页输入检测值，可生成结构化报告并分享为文本
-            - 本应用为健康科普与检测解读工具，不替代医生诊断
+            ### iOS
+            `sekang-ios-${{ env.APP_VERSION }}-unsigned.ipa` 是**未签名**包，iPhone 不能直接安装，需要：
+            1. 电脑上装个 Sideloadly 或 AltStore，用你的 Apple ID 签名后装到手机；
+            2. 免费账号签的包 7 天过期，需要重新签一次；
+            3. 想长期使用请走 TestFlight（需 Apple Developer 账号 ¥688/年）。
+
+            **更省事的 iOS 用法**：用 Safari 打开网页版 → 分享 → 添加到主屏幕，图标与全屏体验与 App 一致，零成本、不掉版本。
+
+            ### 说明
+            - 大模型对话：设置里填自己的 Key（方舟 / DeepSeek / OpenRouter），或直接用免 Key 体验通道
+            - 报告导出：手机端走系统分享面板，可存「文件」或发微信
+            - 升级请覆盖安装，不要卸载（会丢 Key 与历史记录）
+            - 健康科普与检测解读工具，不替代医生诊断
+
+  ios:
+    needs: apk
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 拉取应用网页
+        run: node scripts/fetch-app.mjs
+
+      - name: 生成 iOS 工程
+        run: |
+          if [ ! -d ios ]; then
+            npx cap add ios
+          fi
+
+      - name: 生成 App 图标与启动图
+        run: node scripts/make-ios-assets.mjs
+
+      - name: 打补丁（权限文案 / 文件共享 / 版本）
+        run: python3 scripts/patch-ios.py
+
+      - name: 同步网页资源并安装 Pods
+        run: npx cap sync ios
+
+      - name: 构建未签名 IPA
+        working-directory: ios/App
+        run: |
+          set -e
+          xcodebuild -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_ENTITLEMENTS="" \
+            build
+
+      - name: 打包 IPA
+        run: |
+          set -e
+          rm -rf dist-ios && mkdir -p dist-ios/Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app dist-ios/Payload/
+          cd dist-ios
+          zip -qry "sekang-ios-${APP_VERSION}-unsigned.ipa" Payload
+          ls -lh .
+          test -s "sekang-ios-${APP_VERSION}-unsigned.ipa"
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: sekang-ios-${{ env.APP_VERSION }}
+          path: dist-ios/*.ipa
+          retention-days: 30
+
+      - name: 追加到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: 硒康 v${{ env.APP_VERSION }}
+          files: dist-ios/*.ipa
+          body: |
+            ## 硒康 · 硒与人体健康智能助手 v${{ env.APP_VERSION }}
+
+            内置发硒（头发硒）专业判读、129 条循证知识库、语音提问与朗读。
+
+            ### 安卓（推荐，直接装）
+            下载 `sekang-${{ env.APP_VERSION }}.apk` → 点击安装 → 允许「未知来源」→ 首次进语音页授予麦克风。
+
+            ### iOS
+            `sekang-ios-${{ env.APP_VERSION }}-unsigned.ipa` 是**未签名**包，iPhone 不能直接安装，需要：
+            1. 电脑上装个 Sideloadly 或 AltStore，用你的 Apple ID 签名后装到手机；
+            2. 免费账号签的包 7 天过期，需要重新签一次；
+            3. 想长期使用请走 TestFlight（需 Apple Developer 账号 ¥688/年）。
+
+            **更省事的 iOS 用法**：用 Safari 打开网页版 → 分享 → 添加到主屏幕，图标与全屏体验与 App 一致，零成本、不掉版本。
+
+            ### 说明
+            - 大模型对话：设置里填自己的 Key（方舟 / DeepSeek / OpenRouter），或直接用免 Key 体验通道
+            - 报告导出：手机端走系统分享面板，可存「文件」或发微信
+            - 升级请覆盖安装，不要卸载（会丢 Key 与历史记录）
+            - 健康科普与检测解读工具，不替代医生诊断
